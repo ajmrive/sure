@@ -58,6 +58,11 @@ class AccountsController < ApplicationController
       return render_statement_tab_frame if statement_tab_frame_request?
     end
 
+    if reconciliation_tab_active?
+      build_reconciliation_tab_data
+      return render_reconciliation_tab_frame if reconciliation_tab_frame_request?
+    end
+
     @pagy, @entries = pagy(
       entries,
       limit: safe_per_page,
@@ -275,6 +280,34 @@ class AccountsController < ApplicationController
 
     def statement_tab_active?
       @tab == "statements"
+    end
+
+    def build_reconciliation_tab_data
+      return unless reconciliation_tab_active?
+
+      @reconciliation_report = @account.reconciliation_report
+      permission = @account.permission_for(Current.user)
+      @can_manage_reconciliation = permission.in?([ :owner, :full_control ])
+    end
+
+    def reconciliation_tab_frame_request?
+      turbo_frame_request? && request.headers["Turbo-Frame"] == helpers.dom_id(@account, :reconciliation_tab)
+    end
+
+    def render_reconciliation_tab_frame
+      render partial: "accounts/show/reconciliation_frame", locals: reconciliation_tab_locals, layout: false
+    end
+
+    def reconciliation_tab_locals
+      {
+        account: @account,
+        report: @reconciliation_report,
+        can_manage_reconciliation: @can_manage_reconciliation
+      }
+    end
+
+    def reconciliation_tab_active?
+      @tab == "reconciliation"
     end
 
     # Builds sync stats maps for all provider types to avoid N+1 queries in views

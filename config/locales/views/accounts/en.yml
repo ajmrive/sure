@@ -6,6 +6,26 @@ en:
         success: "Entry deleted successfully."
   accounts:
     not_authorized: "You don't have permission to manage this account"
+    reconciliation:
+      title: Monthly reconciliation
+      description: Enter the real balance you had on day 1 of each month. We compare it against the calculated balance to pinpoint the month where transactions went missing.
+      drift_alert: "The discrepancy of %{amount} first appears in %{month}. Check that month's transactions against the source."
+      empty: No activity yet to reconcile.
+      anchor: Anchor
+      anchor_confirm: This will force the calculated balance to match the real balance by inserting an adjustment. Only do this once you've accepted this month can't be recovered. Continue?
+      table:
+        month: Month
+        real: Real balance
+        calculated: Calculated
+        delta: "Δ"
+        delta_change: Δ this month
+        status: Status
+        actions: Actions
+      status:
+        ok: OK
+        drift_origin: Starts here
+        carry_over: Carry-over
+        no_data: No data
     account:
       complete_setup: Complete setup
       edit: Edit
@@ -75,6 +95,7 @@ en:
         activity: Activity
         holdings: Holdings
         overview: Overview
+        reconciliation: Reconciliation
         statements: Statements
       activity:
         amount: Amount

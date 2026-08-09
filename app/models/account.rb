@@ -24,6 +24,7 @@ class Account < ApplicationRecord
   has_many :trades, through: :entries, source: :entryable, source_type: "Trade"
   has_many :holdings, dependent: :destroy
   has_many :balances, dependent: :destroy
+  has_many :reconciliation_checkpoints, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
   has_many :goal_accounts, dependent: :destroy
   has_many :goals, through: :goal_accounts
@@ -508,6 +509,12 @@ class Account < ApplicationRecord
 
   def owned_by?(user)
     user.present? && owner_id == user.id
+  end
+
+  # Monthly reconciliation diagnostic: compares user-entered "real" balances
+  # against the calculated balances to localize where transactions went missing.
+  def reconciliation_report(as_of: Date.current)
+    Account::ReconciliationReport.new(self, as_of: as_of)
   end
 
   def shared_with?(user)

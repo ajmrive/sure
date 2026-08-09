@@ -20,7 +20,7 @@ class Import::UploadsController < ApplicationController
       update_sure_import_upload
     elsif csv_valid?(csv_str)
       @import.account = import_account_id.present? ? accessible_accounts.find(import_account_id) : nil
-      @import.assign_attributes(raw_file_str: csv_str, col_sep: upload_params[:col_sep])
+      @import.assign_attributes(raw_file_str: csv_str, col_sep: effective_col_sep)
       @import.save!(validate: false)
 
       redirect_to import_configuration_path(@import, template_hint: true), notice: t("imports.create.csv_uploaded")
@@ -89,12 +89,44 @@ class Import::UploadsController < ApplicationController
     end
 
     def csv_str
-      @csv_str ||= upload_params[:import_file]&.read || upload_params[:raw_file_str]
+      return @csv_str if defined?(@csv_str)
+      @csv_str = build_csv_str
+    end
+
+    # Transaction imports may upload an .xlsx spreadsheet, which we convert to a
+    # CSV string up front so the rest of the import pipeline is unchanged.
+    def build_csv_str
+      if xlsx_upload?
+        Import::XlsxConverter.to_csv(upload_params[:import_file].read, skip_rows: skip_rows_param)
+      else
+        upload_params[:import_file]&.read || upload_params[:raw_file_str]
+      end
+    rescue Import::XlsxConverter::InvalidFile
+      nil
+    end
+
+    def xlsx_upload?
+      file = upload_params[:import_file]
+      @import.is_a?(TransactionImport) &&
+        file.respond_to?(:original_filename) &&
+        File.extname(file.original_filename.to_s).downcase == ".xlsx"
+    end
+
+    def skip_rows_param
+      upload_params[:skip_rows].to_i
+    end
+
+    # Converted xlsx output is always comma-separated regardless of the user's
+    # CSV delimiter choice.
+    def effective_col_sep
+      xlsx_upload? ? "," : upload_params[:col_sep]
     end
 
     def csv_valid?(str)
+      return false if str.blank?
+
       begin
-        csv = Import.parse_csv_str(str, col_sep: upload_params[:col_sep])
+        csv = Import.parse_csv_str(str, col_sep: effective_col_sep)
         return false if csv.headers.empty?
         return false if csv.count == 0
         true
@@ -119,7 +151,7 @@ class Import::UploadsController < ApplicationController
     end
 
     def upload_params
-      params.require(:import).permit(:raw_file_str, :import_file, :ndjson_file, :col_sep)
+      params.require(:import).permit(:raw_file_str, :import_file, :ndjson_file, :col_sep, :skip_rows)
     end
 
     def import_account_id

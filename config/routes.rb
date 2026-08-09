@@ -469,6 +469,12 @@ Rails.application.routes.draw do
     end
 
     resource :sharing, only: [ :show, :update ], controller: "account_sharings"
+
+    # Monthly reconciliation diagnostic (compare real vs calculated balances)
+    resource :reconciliation, only: [], controller: "account_reconciliations" do
+      patch :checkpoint
+      post :anchor
+    end
   end
 
   resources :account_statements, only: %i[index show create update destroy] do

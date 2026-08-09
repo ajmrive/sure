@@ -1,0 +1,111 @@
+<%# locals: (account:, report:, can_manage_reconciliation:) %>
+
+<div class="space-y-4">
+  <div class="rounded-xl bg-container-inset p-1">
+    <div class="px-4 py-3">
+      <p class="text-sm font-medium text-primary"><%= t("accounts.reconciliation.title") %></p>
+      <p class="text-xs text-secondary"><%= t("accounts.reconciliation.description") %></p>
+    </div>
+
+    <% first_drift = report.rows.find(&:drift_origin?) %>
+    <% if first_drift %>
+      <div class="px-4 pb-3">
+        <%= render DS::Alert.new(
+              message: t("accounts.reconciliation.drift_alert",
+                         month: l(first_drift.date, format: :month_year),
+                         amount: Money.new(first_drift.delta_change.abs, account.currency).format),
+              variant: :warning
+            ) %>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="rounded-xl bg-container-inset p-1">
+    <div class="bg-container rounded-lg shadow-border-xs overflow-x-auto">
+      <% if report.rows.any? %>
+        <table class="w-full">
+          <thead>
+            <tr class="text-xs uppercase font-medium text-secondary border-b border-divider">
+              <th class="px-3 py-3 text-left min-w-28"><%= t("accounts.reconciliation.table.month") %></th>
+              <th class="px-3 py-3 text-right min-w-36"><%= t("accounts.reconciliation.table.real") %></th>
+              <th class="px-3 py-3 text-right min-w-32"><%= t("accounts.reconciliation.table.calculated") %></th>
+              <th class="px-3 py-3 text-right min-w-24"><%= t("accounts.reconciliation.table.delta") %></th>
+              <th class="px-3 py-3 text-right min-w-28"><%= t("accounts.reconciliation.table.delta_change") %></th>
+              <th class="px-3 py-3 text-left min-w-32"><%= t("accounts.reconciliation.table.status") %></th>
+              <% if can_manage_reconciliation %>
+                <th class="px-3 py-3 text-right min-w-20"><%= t("accounts.reconciliation.table.actions") %></th>
+              <% end %>
+            </tr>
+          </thead>
+          <tbody>
+            <% report.rows.each do |row| %>
+              <tr class="border-b border-subdued <%= "bg-warning/5" if row.drift_origin? %>">
+                <td class="px-3 py-3 text-sm text-primary whitespace-nowrap"><%= l(row.date, format: :month_year) %></td>
+
+                <td class="px-3 py-3 text-right">
+                  <% if can_manage_reconciliation %>
+                    <%= form_with url: checkpoint_account_reconciliation_path(account), method: :patch,
+                                  data: { controller: "auto-submit-form" } do |form| %>
+                      <%= form.hidden_field :date, value: row.date.iso8601 %>
+                      <%= form.number_field :balance,
+                            value: row.real,
+                            step: "0.01",
+                            placeholder: "—",
+                            class: "w-32 bg-container border border-secondary rounded-lg px-3 py-1.5 text-sm text-right privacy-sensitive focus:outline-hidden focus:ring-0",
+                            data: { "auto-submit-form-target": "auto" },
+                            aria: { label: t("accounts.reconciliation.table.real") } %>
+                    <% end %>
+                  <% else %>
+                    <span class="text-sm text-primary privacy-sensitive">
+                      <%= row.real ? Money.new(row.real, account.currency).format : "—" %>
+                    </span>
+                  <% end %>
+                </td>
+
+                <td class="px-3 py-3 text-sm text-right text-secondary privacy-sensitive">
+                  <%= row.calculated ? Money.new(row.calculated, account.currency).format : "—" %>
+                </td>
+
+                <td class="px-3 py-3 text-sm text-right privacy-sensitive <%= "text-red-500" if row.drift? %>">
+                  <%= row.delta ? Money.new(row.delta, account.currency).format : "—" %>
+                </td>
+
+                <td class="px-3 py-3 text-sm text-right privacy-sensitive <%= "text-red-500 font-medium" if row.drift_origin? %>">
+                  <%= row.delta_change ? Money.new(row.delta_change, account.currency).format : "—" %>
+                </td>
+
+                <td class="px-3 py-3">
+                  <% if row.drift_origin? %>
+                    <%= render "shared/badge", color: "error" do %><%= t("accounts.reconciliation.status.drift_origin") %><% end %>
+                  <% elsif row.drift? %>
+                    <%= render "shared/badge", color: "warning" do %><%= t("accounts.reconciliation.status.carry_over") %><% end %>
+                  <% elsif row.ok? %>
+                    <%= render "shared/badge", color: "success" do %><%= t("accounts.reconciliation.status.ok") %><% end %>
+                  <% else %>
+                    <%= render "shared/badge" do %><%= t("accounts.reconciliation.status.no_data") %><% end %>
+                  <% end %>
+                </td>
+
+                <% if can_manage_reconciliation %>
+                  <td class="px-3 py-3 text-right">
+                    <% if row.real %>
+                      <%= button_to anchor_account_reconciliation_path(account),
+                                    method: :post,
+                                    params: { date: row.date.iso8601 },
+                                    class: "text-sm font-medium text-primary hover:underline",
+                                    data: { turbo_confirm: t("accounts.reconciliation.anchor_confirm") } do %>
+                        <%= t("accounts.reconciliation.anchor") %>
+                      <% end %>
+                    <% end %>
+                  </td>
+                <% end %>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% else %>
+        <p class="text-sm text-secondary text-center py-8 font-medium"><%= t("accounts.reconciliation.empty") %></p>
+      <% end %>
+    </div>
+  </div>
+</div>

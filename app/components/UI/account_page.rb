@@ -1,11 +1,12 @@
 class UI::AccountPage < ApplicationComponent
   attr_reader :account, :chart_view, :chart_period, :statement_coverage, :statements, :reconciliation_statuses,
-              :can_manage_statements
+              :can_manage_statements, :reconciliation_report, :can_manage_reconciliation
 
   renders_one :activity_feed, ->(feed_data:, pagy:, search:) { UI::Account::ActivityFeed.new(feed_data: feed_data, pagy: pagy, search: search) }
 
   def initialize(account:, chart_view: nil, chart_period: nil, active_tab: nil, statement_coverage: nil, statements: [],
-                 reconciliation_statuses: {}, can_manage_statements: false)
+                 reconciliation_statuses: {}, can_manage_statements: false, reconciliation_report: nil,
+                 can_manage_reconciliation: false)
     @account = account
     @chart_view = chart_view
     @chart_period = chart_period
@@ -14,6 +15,8 @@ class UI::AccountPage < ApplicationComponent
     @statements = statements
     @reconciliation_statuses = reconciliation_statuses
     @can_manage_statements = can_manage_statements
+    @reconciliation_report = reconciliation_report
+    @can_manage_reconciliation = can_manage_reconciliation
   end
 
   def id
@@ -52,7 +55,7 @@ class UI::AccountPage < ApplicationComponent
       [ :activity ]
     end
 
-    base_tabs + [ :statements ]
+    base_tabs + [ :statements, :reconciliation ]
   end
 
   def fx_coverage_start_date
@@ -81,6 +84,8 @@ class UI::AccountPage < ApplicationComponent
       render "#{account.accountable_type.downcase.pluralize}/tabs/#{tab}", account: account
     when :statements
       render_statement_tab
+    when :reconciliation
+      render_reconciliation_tab
     end
   end
 
@@ -105,6 +110,28 @@ class UI::AccountPage < ApplicationComponent
       statements: statements,
       reconciliation_statuses: reconciliation_statuses,
       can_manage_statements: can_manage_statements
+    }
+  end
+
+  def render_reconciliation_tab
+    return render "accounts/show/reconciliation_frame", **reconciliation_tab_locals if reconciliation_tab_loaded?
+
+    turbo_frame_tag reconciliation_tab_frame_id, src: helpers.account_path(account, tab: "reconciliation"), loading: :lazy
+  end
+
+  def reconciliation_tab_loaded?
+    reconciliation_report.present?
+  end
+
+  def reconciliation_tab_frame_id
+    dom_id(account, :reconciliation_tab)
+  end
+
+  def reconciliation_tab_locals
+    {
+      account: account,
+      report: reconciliation_report,
+      can_manage_reconciliation: can_manage_reconciliation
     }
   end
 end

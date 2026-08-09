@@ -196,6 +196,10 @@ en:
         copy_paste_tab: Copy & Paste
         account_optional_label: Account (optional)
         multi_account_import: Multi-account import
+        skip_rows_label: Skip first rows
+        skip_rows_hint: Number of title/header rows to skip before the column headers
+          (useful for bank .xlsx exports).
+        csv_or_xlsx_file_prompt: to add your CSV or Excel (.xlsx) file here
         upload_csv_button: Upload CSV
         paste_csv_placeholder: Paste your CSV file contents here
         download_sample_csv: Download a sample CSV
