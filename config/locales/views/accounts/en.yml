@@ -6,6 +6,26 @@ en:
         success: "Entry deleted successfully."
   accounts:
     not_authorized: "You don't have permission to manage this account"
+    reconciliation:
+      title: Monthly reconciliation
+      description: Enter the real balance you had on day 1 of each month. We compare it against the calculated balance to pinpoint the month where transactions went missing.
+      drift_alert: "The discrepancy of %{amount} first appears in %{month}. Check that month's transactions against the source."
+      empty: No activity yet to reconcile.
+      anchor: Anchor
+      anchor_confirm: This will force the calculated balance to match the real balance by inserting an adjustment. Only do this once you've accepted this month can't be recovered. Continue?
+      table:
+        month: Month
+        real: Real balance
+        calculated: Calculated
+        delta: "Δ"
+        delta_change: Δ this month
+        status: Status
+        actions: Actions
+      status:
+        ok: OK
+        drift_origin: Starts here
+        carry_over: Carry-over
+        no_data: No data
     account:
       complete_setup: Complete setup
       edit: Edit
@@ -16,6 +36,9 @@ en:
       troubleshoot: Troubleshoot
       enable: Enable account
       disable: Disable account
+      exclude_from_reports: Exclude from all reports
+      include_in_reports: Include in reports
+      excluded_from_reports_indicator: Excluded from reports
       set_default: Set as default
       remove_default: Unset default
       default_label: Default
@@ -47,8 +70,12 @@ en:
       institution_domain_placeholder: e.g., chase.com
       notes_label: Notes
       notes_placeholder: Store additional information like account numbers, sort codes, IBAN, routing numbers, etc.
+      exclude_from_reports: Exclude from all reports
+      enable_category_matcher_label: Enable category matcher
+      enable_category_matcher_hint: When enabled, the provider's suggested category is applied to imported transactions. Disable to leave new transactions uncategorized.
     index:
       accounts: Accounts
+      cancel_sync: Cancel sync
       manual_accounts:
         other_accounts: Other accounts
       new_account: New account
@@ -75,6 +102,7 @@ en:
         activity: Activity
         holdings: Holdings
         overview: Overview
+        reconciliation: Reconciliation
         statements: Statements
       activity:
         amount: Amount
@@ -118,6 +146,8 @@ en:
         manage: Manage accounts
         sharing: Sharing
         statements: Statements
+        exclude_from_reports: Exclude from all reports
+        include_in_reports: Include in reports
     update:
       success: "%{type} account updated"
     sidebar:

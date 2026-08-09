@@ -47,6 +47,33 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_select 'select[name="import[account_id]"] option', text: "Plaid Depository Account", count: 0
   end
 
+  test "uploads xlsx and converts to csv skipping preamble rows" do
+    patch import_upload_url(@import), params: {
+      import: {
+        import_file: file_fixture_upload("sample_transactions.xlsx"),
+        skip_rows: 3
+      }
+    }
+
+    assert_redirected_to import_configuration_url(@import, template_hint: true)
+    assert_equal "CSV uploaded successfully.", flash[:notice]
+
+    @import.reload
+    assert_equal %w[Fecha Concepto Importe Divisa Fecha], CSV.parse(@import.raw_file_str).first
+  end
+
+  test "invalid xlsx cannot be uploaded" do
+    file = Rack::Test::UploadedFile.new(
+      StringIO.new("not a real spreadsheet"),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      original_filename: "broken.xlsx"
+    )
+
+    patch import_upload_url(@import), params: { import: { import_file: file } }
+
+    assert_response :unprocessable_entity
+  end
+
   test "invalid csv cannot be uploaded" do
     patch import_upload_url(@import), params: {
       import: {

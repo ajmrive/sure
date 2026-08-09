@@ -1,0 +1,7 @@
+---
+en:
+  account_reconciliations:
+    saved: Real balance saved
+    anchored: Balance anchored as an official reconciliation
+    no_checkpoint: No real balance entered for that month yet
+    not_authorized: You don't have permission to edit this account

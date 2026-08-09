@@ -88,6 +88,9 @@ services:
   db:
     image: mirror.gcr.io/library/postgres:16
     restart: unless-stopped
+    # max_locks_per_transaction default (64) is sized for a smaller schema;
+    # the parallel test runner exhausts it once the app has 100+ tables.
+    command: [ "postgres", "-c", "max_locks_per_transaction=256" ]
     volumes:
       - postgres-data:/var/lib/postgresql/data
     environment:

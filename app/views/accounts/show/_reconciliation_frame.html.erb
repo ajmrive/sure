@@ -1,0 +1,8 @@
+<%# locals: (account:, report:, can_manage_reconciliation:) %>
+
+<%= turbo_frame_tag dom_id(account, :reconciliation_tab) do %>
+  <%= render "accounts/show/reconciliation",
+             account: account,
+             report: report,
+             can_manage_reconciliation: can_manage_reconciliation %>
+<% end %>
