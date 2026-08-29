@@ -39,6 +39,7 @@ class TransactionImport < Import
           amount: row.signed_amount,
           currency: effective_currency,
           name: row.name,
+          notes: row.notes,
           exclude_entry_ids: claimed_entry_ids
         )
 

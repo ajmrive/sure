@@ -1,4 +1,9 @@
 class Account::ProviderImportAdapter
+  # How far a re-downloaded statement may move a movement's posting date. Banks
+  # swap transaction date for value date across downloads; observed drift is 1-2
+  # days, so 3 absorbs it without reaching the next occurrence of a weekly charge.
+  DUPLICATE_DATE_WINDOW_DAYS = 3
+
   attr_reader :account, :skipped_entries
 
   def initialize(account)
@@ -708,39 +713,50 @@ class Account::ProviderImportAdapter
   end
 
   # Finds a potential duplicate transaction from manual entry or CSV import
-  # Matches on date, amount, currency, and optionally name
+  # Matches on amount, currency and either the raw statement line (notes) or the name
   # Only matches transactions without external_id (manual/CSV imported)
   #
   # @param date [Date, String] Transaction date
   # @param amount [BigDecimal, Numeric] Transaction amount
   # @param currency [String] Currency code
-  # @param name [String, nil] Optional transaction name for more accurate matching
+  # @param name [String, nil] Optional transaction name, used when notes are unavailable
+  # @param notes [String, nil] Raw statement line, the most reliable key when present
   # @param exclude_entry_ids [Set, Array, nil] Entry IDs to exclude from the search (e.g., already claimed entries)
   # @return [Entry, nil] The duplicate entry or nil if not found
-  def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil)
+  def find_duplicate_transaction(date:, amount:, currency:, name: nil, notes: nil, exclude_entry_ids: nil)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     # Look for entries on the same account with:
-    # 1. Same date
-    # 2. Same amount (exact match)
-    # 3. Same currency
-    # 4. No external_id (manual/CSV imported transactions)
-    # 5. Entry type is Transaction (not Trade or Valuation)
-    # 6. Optionally same name (if name parameter is provided)
-    # 7. Not in the excluded IDs list (if provided)
+    # 1. Same amount (exact match)
+    # 2. Same currency
+    # 3. No external_id (manual/CSV imported transactions)
+    # 4. Entry type is Transaction (not Trade or Valuation)
+    # 5. Not in the excluded IDs list (if provided)
     query = account.entries
                    .where(entryable_type: "Transaction")
-                   .where(date: date)
                    .where(amount: amount)
                    .where(currency: currency)
                    .where(external_id: nil)
 
-    # Add name filter if provided
-    query = query.where(name: name) if name.present?
-
     # Exclude already claimed entries if provided
     query = query.where.not(id: exclude_entry_ids) if exclude_entry_ids.present?
+
+    if notes.present?
+      # Banks re-render the same movement differently between downloads: the merchant
+      # name gains or loses a location suffix, and the posting date flips between
+      # transaction date and value date. The raw statement line stored in notes is
+      # stable across downloads, so it carries the match and the date only bounds it.
+      query = query
+        .where(notes: notes)
+        .where(date: (date - DUPLICATE_DATE_WINDOW_DAYS)..(date + DUPLICATE_DATE_WINDOW_DAYS))
+        .order(Arel.sql(ActiveRecord::Base.sanitize_sql_array([ "ABS(entries.date - ?)", date ])))
+    else
+      # Statements imported before the notes column was mapped have none, so fall
+      # back to the stricter name + exact date match.
+      query = query.where(date: date)
+      query = query.where(name: name) if name.present?
+    end
 
     query.order(created_at: :asc).first
   end
