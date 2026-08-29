@@ -272,6 +272,46 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal 2, account.entries.where(date: Date.new(2024, 1, 1), amount: 100).count
   end
 
+  test "does not duplicate when a re-downloaded statement renames the merchant but keeps the notes" do
+    account = accounts(:depository)
+    statement_line = "5181760027659910 MERMELADA DE TOMATE      TENERIFE       ES"
+
+    account.entries.create!(
+      date: Date.new(2024, 1, 1),
+      amount: 29,
+      currency: "USD",
+      name: "Mermelada de tomate      tenerife",
+      notes: statement_line,
+      entryable: Transaction.new
+    )
+
+    # Same movement, re-downloaded: the bank trimmed the location suffix off the
+    # name and posted it a day later, but the raw statement line is unchanged.
+    import_csv = <<~CSV
+      date,name,amount,notes
+      01/02/2024,Mermelada de tomate,29,#{statement_line}
+    CSV
+
+    @import.update!(
+      account: account,
+      raw_file_str: import_csv,
+      date_col_label: "date",
+      amount_col_label: "amount",
+      name_col_label: "name",
+      notes_col_label: "notes",
+      date_format: "%m/%d/%Y",
+      amount_type_strategy: "signed_amount",
+      signage_convention: "inflows_negative"
+    )
+
+    @import.generate_rows_from_csv
+    @import.reload
+
+    assert_no_difference -> { Entry.count } do
+      @import.publish
+    end
+  end
+
   test "imports all identical transactions from CSV even when one exists in database" do
     account = accounts(:depository)
 
