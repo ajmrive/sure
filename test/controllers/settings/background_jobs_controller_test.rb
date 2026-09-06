@@ -177,6 +177,9 @@ class Settings::BackgroundJobsControllerTest < ActionDispatch::IntegrationTest
       process_set = mock("ProcessSet")
       process_set.stubs(:size).returns(1)
       process_set.stubs(:sum).returns(worker_payloads.size)
+      # SidekiqHealth reads heartbeats off the process set to render the
+      # unhealthy nudge; one fresh beat keeps the console on the happy path.
+      process_set.stubs(:map).returns([ Time.current.to_f ])
       Sidekiq::ProcessSet.stubs(:new).returns(process_set)
 
       stats = mock("Stats")
@@ -184,6 +187,8 @@ class Settings::BackgroundJobsControllerTest < ActionDispatch::IntegrationTest
       stats.stubs(:retry_size).returns(0)
       stats.stubs(:dead_size).returns(0)
       stats.stubs(:scheduled_size).returns(0)
+      stats.stubs(:failed).returns(0)
+      stats.stubs(:processed).returns(0)
       Sidekiq::Stats.stubs(:new).returns(stats)
 
       Sidekiq::Queue.stubs(:all).returns([])
