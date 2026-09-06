@@ -712,9 +712,8 @@ class Account::ProviderImportAdapter
     false
   end
 
-  # Finds a potential duplicate transaction from manual entry or CSV import
+  # Finds a potential duplicate transaction already recorded on the account
   # Matches on amount, currency and either the raw statement line (notes) or the name
-  # Only matches transactions without external_id (manual/CSV imported)
   #
   # @param date [Date, String] Transaction date
   # @param amount [BigDecimal, Numeric] Transaction amount
@@ -722,22 +721,35 @@ class Account::ProviderImportAdapter
   # @param name [String, nil] Optional transaction name, used when notes are unavailable
   # @param notes [String, nil] Raw statement line, the most reliable key when present
   # @param exclude_entry_ids [Set, Array, nil] Entry IDs to exclude from the search (e.g., already claimed entries)
+  # @param date_window [Integer, nil] days either side of `date` to consider. nil
+  #   lets the match key decide: a notes match brings DUPLICATE_DATE_WINDOW_DAYS,
+  #   a name match stays on the exact date, which is what provider sync wants.
+  #   Statement imports pass an explicit window.
+  # @param include_provider_entries [Boolean] when false (the default) only
+  #   manual and CSV-imported entries are considered, which is correct for
+  #   provider sync: a provider must not claim another provider's entry. A
+  #   statement import passes true, because the whole question it is asking is
+  #   whether this transaction already arrived via sync.
   # @return [Entry, nil] The duplicate entry or nil if not found
-  def find_duplicate_transaction(date:, amount:, currency:, name: nil, notes: nil, exclude_entry_ids: nil)
+  def find_duplicate_transaction(date:, amount:, currency:, name: nil, notes: nil, exclude_entry_ids: nil, date_window: nil, include_provider_entries: false)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     # Look for entries on the same account with:
     # 1. Same amount (exact match)
     # 2. Same currency
-    # 3. No external_id (manual/CSV imported transactions)
+    # 3. No external_id (manual/CSV imported transactions), unless the caller
+    #    opted into provider-sourced entries too
     # 4. Entry type is Transaction (not Trade or Valuation)
-    # 5. Not in the excluded IDs list (if provided)
+    # 5. Same raw statement line (notes) when available, else optionally the name
+    # 6. Same date, or within date_window of it
+    # 7. Not in the excluded IDs list (if provided)
     query = account.entries
                    .where(entryable_type: "Transaction")
                    .where(amount: amount)
                    .where(currency: currency)
-                   .where(external_id: nil)
+
+    query = query.where(external_id: nil) unless include_provider_entries
 
     # Exclude already claimed entries if provided
     query = query.where.not(id: exclude_entry_ids) if exclude_entry_ids.present?
@@ -747,18 +759,30 @@ class Account::ProviderImportAdapter
       # name gains or loses a location suffix, and the posting date flips between
       # transaction date and value date. The raw statement line stored in notes is
       # stable across downloads, so it carries the match and the date only bounds it.
-      query = query
-        .where(notes: notes)
-        .where(date: (date - DUPLICATE_DATE_WINDOW_DAYS)..(date + DUPLICATE_DATE_WINDOW_DAYS))
-        .order(Arel.sql(ActiveRecord::Base.sanitize_sql_array([ "ABS(entries.date - ?)", date ])))
+      query = query.where(notes: notes)
+      window = (date_window || DUPLICATE_DATE_WINDOW_DAYS).to_i
     else
       # Statements imported before the notes column was mapped have none, so fall
-      # back to the stricter name + exact date match.
-      query = query.where(date: date)
+      # back to the stricter name match. Provider sync leaves the window at 0.
       query = query.where(name: name) if name.present?
+      window = date_window.to_i
     end
 
-    query.order(created_at: :asc).first
+    query = if window.zero?
+      query.where(date: date)
+    else
+      query.where(date: (date - window.days)..(date + window.days))
+    end
+
+    candidates = query.order(created_at: :asc)
+
+    # Exact-date search keeps the original oldest-first behaviour.
+    return candidates.first if window.zero?
+
+    # A windowed search prefers the closest date, falling back to oldest-created
+    # on a tie. Done in Ruby because the candidate set is already narrowed to one
+    # account, one amount and one currency within a few days -- a handful of rows.
+    candidates.to_a.min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
 
   # Finds a pending transaction that likely matches a newly posted transaction
